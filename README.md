@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# hola-workers
 
-## Getting Started
+Primer despliegue de una app Next.js en **Cloudflare Workers**, sin base de datos.
+Una única página que muestra mi nombre y la fecha de build.
 
-First, run the development server:
+**URL pública:** https://hola-workers.ejcoalejandro.workers.dev
+
+Hecho con Next.js 16 (App Router), TypeScript, Tailwind CSS 4 y `@opennextjs/cloudflare`.
+
+## Cómo arrancarlo en local
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # desarrollo normal en http://localhost:3000
+npm run preview    # compila con el adaptador y ejecuta la app en el motor de Workers (http://localhost:8787)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`preview` es la prueba que más se parece a producción: usa el mismo runtime que Cloudflare.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Cómo desplegarlo
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx wrangler login   # una vez: autoriza a wrangler en mi cuenta de Cloudflare
+npm run deploy       # compila y publica; al final imprime la URL *.workers.dev
+```
 
-## Learn More
+## Qué hay de Cloudflare en el proyecto
 
-To learn more about Next.js, take a look at the following resources:
+| Archivo | Para qué sirve |
+|---|---|
+| `wrangler.jsonc` | Configuración del Worker: nombre, archivo principal (`.open-next/worker.js`), carpeta de estáticos y flags de compatibilidad (`nodejs_compat`). Sin bindings de D1: aquí no hay base de datos |
+| `open-next.config.ts` | Configuración del adaptador de OpenNext (vacía: no se usa caché externa) |
+| `package.json` | Scripts `preview`, `deploy`, `upload` y `cf-typegen` |
+| `next.config.ts` | Incluye `initOpenNextCloudflareForDev()` para el desarrollo local |
+| `.gitignore` | Ignora `.open-next` y `.wrangler`, que son resultado de compilar |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Problemas que encontré (y cómo los resolví)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Error 500 (`error code: 1101`) tras el primer deploy.** `npx wrangler tail` mostraba
+  `This promise was created by a request that has since ended`. La causa: la plantilla de Next.js 16
+  activa `cacheComponents` y `partialPrefetching`, y el adaptador de Cloudflare todavía no soporta
+  Cache Components por completo (lo avisa el propio build). Solución: quitar esas dos opciones de
+  `next.config.ts`. Se reproducía igual con `npm run preview`, así que se pudo arreglar en local antes de
+  volver a desplegar.
+- **`ERR_SSL_VERSION_OR_CIPHER_MISMATCH` justo después del primer deploy.** Cloudflare tarda unos minutos
+  en emitir el certificado HTTPS del subdominio `workers.dev` nuevo. Pasados unos minutos, cargó.
+- **Aviso de Windows.** OpenNext avisa de que no es totalmente compatible con Windows y recomienda WSL.
+  En mi caso el build y el deploy funcionaron en Windows.
 
-## Deploy on Vercel
+## La fecha de build
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+La fecha se calcula al compilar, no en cada visita: la página no usa datos dinámicos, así que Next.js la
+genera una sola vez y la sirve ya hecha. Por eso cambia con cada `npm run deploy`.
